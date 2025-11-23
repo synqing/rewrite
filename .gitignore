@@ -1,0 +1,229 @@
+# PlatformIO specific
+.pio
+.pioenvs
+.piolibdeps
+.piolibdeps_*
+.pioinstall
+.pio/
+*.pioenvs/
+*.piolibdeps/
+*.pio/
+*.pioenvs.*
+*.piolibdeps.*
+*.pio.*
+
+# Project specific
+build/
+data/
+*.bin
+*.elf
+*.hex
+*.lss
+*.map
+*.sym
+*.lst
+*.eep
+*.lss
+*.sym
+*.tmp
+*.log
+*.hex
+*.bin
+*.csv
+*.bak
+*.log
+
+# IDE specific
+.vscode/
+.idea/
+*.sublime-*
+*.sublime-workspace
+*.sublime-project
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Environment files
+.env
+.venv
+env/
+venv/
+ENV/
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Project specific ignores
+sdkconfig
+sdkconfig.old
+sdkconfig.defaults
+partitions.csv
+*.partitions
+*.bin
+*.part
+*.csv
+*.md5sum
+*.log
+*.bak
+*.swp
+*.swo
+*~
+*#
+
+# Logs and databases
+*.log
+*.sql
+*.sqlite
+
+# Local development files
+.local/
+
+# Build output
+build/
+
+# Debug files
+*.dSYM/
+*.dSYM.zip
+*.dSYM.asar
+
+# Project specific
+firmware.bin
+firmware.elf
+firmware.map
+firmware.hex
+firmware.uf2
+firmware.uf2.bin
+firmware.uf2.dfu
+firmware.uf2.dfu.bin
+
+# VS Code specific
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# PlatformIO Desktop IDE
+.idea/
+
+# PlatformIO Core
+platformio.ini.local
+platformio.ini.old
+
+# PlatformIO Home
+.piohome/
+
+# PlatformIO IDE
+.pioide/
+
+# PlatformIO Test
+.piotest/
+
+# PlatformIO Unit Testing
+.piolibdeps.test
+.piolibdeps.test.*
+
+# PlatformIO Library Manager
+.piolibdeps.install
+.piolibdeps.install.*
+
+# PlatformIO Library Manager
+.piolibdeps.uninstall
+.piolibdeps.uninstall.*
+
+# PlatformIO Library Manager
+.piolibdeps.update
+.piolibdeps.update.*
+
+# PlatformIO Library Manager
+.piolibdeps.clean
+.piolibdeps.clean.*
+
+# PlatformIO Library Manager
+.piolibdeps.build
+.piolibdeps.build.*
+
+# PlatformIO Library Manager
+.piolibdeps.upload
+.piolibdeps.upload.*
+
+# PlatformIO Library Manager
+.piolibdeps.download
+.piolibdeps.download.*
+
+# PlatformIO Library Manager
+.piolibdeps.list
+.piolibdeps.list.*
+
+# PlatformIO Library Manager
+.piolibdeps.search
+.piolibdeps.search.*
+
+# PlatformIO Library Manager
+.piolibdeps.show
+.piolibdeps.show.*
+
+# PlatformIO Library Manager
+.piolibdeps.install_deps
+.piolibdeps.install_deps.*
+
+# PlatformIO Library Manager
+.piolibdeps.uninstall_deps
+.piolibdeps.uninstall_deps.*
+
+# PlatformIO Library Manager
+.piolibdeps.update_deps
+.piolibdeps.update_deps.*
+
+# PlatformIO Library Manager
+.piolibdeps.clean_deps
+.piolibdeps.clean_deps.*
+
+# PlatformIO Library Manager
+.piolibdeps.build_deps
+.piolibdeps.build_deps.*
+
+# PlatformIO Library Manager
+.piolibdeps.upload_deps
+.piolibdeps.upload_deps.*
+
+# PlatformIO Library Manager
+.piolibdeps.download_deps
+.piolibdeps.download_deps.*
+
+# PlatformIO Library Manager
+.piolibdeps.list_deps
+.piolibdeps.list_deps.*
+
+# PlatformIO Library Manager
+.piolibdeps.search_deps
+.piolibdeps.search_deps.*
+
+# PlatformIO Library Manager
+.piolibdeps.show_deps
+.piolibdeps.show_deps.*
