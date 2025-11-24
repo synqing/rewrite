@@ -104,13 +104,13 @@ const float notes[] = {
   // Note: S3 device has no physical buttons, knobs, or sweet spot LEDs
 
   // MEMS Microphone pins
-  #define I2S_BCLK_PIN 16
-  #define I2S_LRCLK_PIN 4
-  #define I2S_DIN_PIN 10
+  #define I2S_BCLK_PIN 14
+  #define I2S_LRCLK_PIN 12
+  #define I2S_DIN_PIN 13
 
   // LED Data pins (WS2812 only - no clock needed)
-  #define LED_DATA_PIN 11      // Primary LED strip
-  #define LED_CLOCK_PIN 12     // Secondary LED strip (WS2812 data only)
+  #define LED_DATA_PIN 4       // Primary LED strip
+  #define LED_CLOCK_PIN 5      // Secondary LED strip (WS2812 data only)
 
   // Unused on S3 hardware - define as -1 to indicate not connected
   #define PHOTONS_PIN -1       // No physical knob

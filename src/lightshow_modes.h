@@ -1390,16 +1390,18 @@ void light_mode_quantum_collapse() {
   }
 }
 
-void light_mode_waveform(CRGB16* leds_previous, CRGB16& last_color) { // New signature accepting previous buffer and last color reference
+void light_mode_waveform(CRGB16* leds_previous, CRGB16& last_color) {
   static float waveform_peak_scaled_last;
 
-  // Smooth the waveform peak with more aggressive smoothing
+  // Smooth the waveform peak
   SQ15x16 smoothed_peak_fixed = SQ15x16(waveform_peak_scaled) * 0.02 + SQ15x16(waveform_peak_scaled_last) * 0.98;
   waveform_peak_scaled_last = float(smoothed_peak_fixed);
 
+  // --- ROBUST COLOR CALCULATION ---
   CRGB16 current_sum_color = {0,0,0};
   SQ15x16 total_magnitude = 0.0;
-  
+
+  // 1. Attempt to get color from frequency data
   for (uint8_t c = 0; c < 12; c++) {
     float prog = c / 12.0f;
     float bin = float(chromagram_smooth[c]);
@@ -1408,13 +1410,13 @@ void light_mode_waveform(CRGB16* leds_previous, CRGB16& last_color) { // New sig
     for (uint8_t s = 0; s < int(CONFIG.SQUARE_ITER); s++) {
       bright *= bright;
     }
+    // Contrast sharpening
     float fract_iter = CONFIG.SQUARE_ITER - floor(CONFIG.SQUARE_ITER);
     if (fract_iter > 0.01) {
       float squared = bright * bright;
       bright = bright * (1.0f - fract_iter) + squared * fract_iter;
     }
-    
-    // Only add colors from bins above threshold for better color clarity
+
     if (bright > 0.05) {
       CRGB16 note_col = hsv(SQ15x16(prog), CONFIG.SATURATION, SQ15x16(bright));
       current_sum_color.r += note_col.r;
@@ -1423,19 +1425,31 @@ void light_mode_waveform(CRGB16* leds_previous, CRGB16& last_color) { // New sig
       total_magnitude += bright;
     }
   }
-  
+
+  // 2. FAILSAFE: If Spectrum is empty (due to Noise Cal) but Audio is Loud
+  // This prevents the "Invisible Dot" bug
+  if (total_magnitude < 0.01 && audio_vu_level > 0.02) {
+      // Force brightness based on raw volume
+      float failsafe_bright = float(audio_vu_level);
+
+      // Pick a fallback color (Global Chroma)
+      SQ15x16 fallback_hue = CONFIG.CHROMA + hue_position;
+      if (fallback_hue > 1.0) fallback_hue -= 1.0;
+
+      current_sum_color = hsv(fallback_hue, CONFIG.SATURATION, SQ15x16(failsafe_bright));
+      total_magnitude = failsafe_bright; // Pretend we have magnitude so normalization works
+  }
+
+  // 3. Normalize and Scale
   if (chromatic_mode == true && total_magnitude > 0.01) {
-    // Normalize by total magnitude to get pure color, then scale by brightness
     current_sum_color.r /= total_magnitude;
     current_sum_color.g /= total_magnitude;
     current_sum_color.b /= total_magnitude;
-    
-    // Scale back up by total magnitude for proper brightness
+
     current_sum_color.r *= total_magnitude;
     current_sum_color.g *= total_magnitude;
     current_sum_color.b *= total_magnitude;
   } else if (chromatic_mode == false) {
-    // Use single hue with total_magnitude for brightness
     current_sum_color = hsv(chroma_val + hue_position, CONFIG.SATURATION, total_magnitude);
   }
 
@@ -1443,55 +1457,51 @@ void light_mode_waveform(CRGB16* leds_previous, CRGB16& last_color) { // New sig
   current_sum_color.r *= frame_config.PHOTONS;
   current_sum_color.g *= frame_config.PHOTONS;
   current_sum_color.b *= frame_config.PHOTONS;
-  
-  // Use the chromagram color mix for the waveform
+
   last_color = current_sum_color;
   // --- End Color Calculation ---
 
   // --- Dynamic Fading for Trails ---
-  // Operate directly on the global leds_16 buffer, assuming it holds the *target* state from previous frame
-  float abs_amp = abs(waveform_peak_scaled); 
-  if (abs_amp > 1.0f) abs_amp = 1.0f; 
-  
-  float max_fade_reduction = 0.10; 
+  float abs_amp = abs(waveform_peak_scaled);
+  if (abs_amp > 1.0f) abs_amp = 1.0f;
+
+  float max_fade_reduction = 0.10;
   SQ15x16 dynamic_fade_amount = 1.0 - (max_fade_reduction * abs_amp);
 
-  // Apply the dynamic fade TO THE GLOBAL leds_16 buffer
   for (uint16_t i = 0; i < NATIVE_RESOLUTION; i++) {
       leds_16[i].r *= dynamic_fade_amount;
       leds_16[i].g *= dynamic_fade_amount;
       leds_16[i].b *= dynamic_fade_amount;
   }
 
-  // --- Waveform Display --- 
-  shift_leds_up(leds_16, 1); // Shift the global leds_16 buffer
-  
-  // Use smoothed peak instead of raw peak
+  // --- Waveform Display ---
+  shift_leds_up(leds_16, 1);
+
   float amp = waveform_peak_scaled_last;
-  
-  // Apply threshold to ignore tiny movements
-  float threshold = 0.05f;  // Ignore movements smaller than 5%
+
+  float threshold = 0.05f;
   if (fabs(amp) < threshold) {
     amp = 0.0f;
   }
-  
-  // Scale down the amplitude for less dramatic movement
-  // Use CONFIG.SENSITIVITY to control waveform responsiveness (inverted - lower = less sensitive)
-  float sensitivity_scale = 0.7f / CONFIG.SENSITIVITY;  // At SENSITIVITY=1.0, use 70% of strip
+
+  // FIX: Safety check for divide-by-zero on sensitivity
+  float safe_sensitivity = (CONFIG.SENSITIVITY < 0.01) ? 0.01 : CONFIG.SENSITIVITY;
+  float sensitivity_scale = 0.7f / safe_sensitivity;
   amp *= sensitivity_scale;
-  
+
   if (amp > 1.0f) amp = 1.0f;
   else if (amp < -1.0f) amp = -1.0f;
+
   int center = NATIVE_RESOLUTION / 2;
-  float pos_f = center + amp * (NATIVE_RESOLUTION / 2.0f); 
+  float pos_f = center + amp * (NATIVE_RESOLUTION / 2.0f);
   int pos = int(pos_f + (pos_f >= 0 ? 0.5 : -0.5));
+
   if (pos < 0) pos = 0;
   if (pos >= NATIVE_RESOLUTION) pos = NATIVE_RESOLUTION - 1;
-  
-  // Set the new dot with the calculated & smoothed 'last_color'
-  leds_16[pos] = last_color; // Draw onto the global leds_16 buffer
-  
-  if (CONFIG.MIRROR_ENABLED) { // Check current config setting for mirroring
+
+  leds_16[pos] = last_color;
+
+  if (CONFIG.MIRROR_ENABLED) {
     mirror_image_downwards(leds_16);
   }
 }
