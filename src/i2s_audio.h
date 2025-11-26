@@ -138,8 +138,43 @@ void acquire_sample_chunk(uint32_t t_now) {
       }
     }
   } else {
+    // ADAPTIVE WAVEFORM FLOOR - Fixes the calibration problem
+    // Previous approach: max_waveform_val = raw - SWEET_SPOT_MIN_LEVEL
+    // Problem: If SWEET_SPOT_MIN_LEVEL > raw, result is NEGATIVE
+    // Solution: Continuously adapt the floor to actual signal levels
+
+    static float adaptive_waveform_floor = 10.0f;  // Start low, will adapt
+    static float adaptive_waveform_ceiling = 1000.0f;
+
+    // Adapt floor: quickly drop if signal is below, slowly rise in silence
+    if (max_waveform_val_raw < adaptive_waveform_floor * 0.9f) {
+      // Signal below floor - floor was too high, quickly adapt down
+      adaptive_waveform_floor = adaptive_waveform_floor * 0.9f + max_waveform_val_raw * 0.8f * 0.1f;
+    } else if (max_waveform_val_raw < adaptive_waveform_floor * 1.2f) {
+      // Signal near floor - slowly raise (silence detection)
+      adaptive_waveform_floor = adaptive_waveform_floor * 0.998f + max_waveform_val_raw * 0.002f;
+    }
+    // Above floor = audio playing, don't adjust
+
+    // Adapt ceiling for normalization
+    if (max_waveform_val_raw > adaptive_waveform_ceiling) {
+      adaptive_waveform_ceiling = max_waveform_val_raw;
+    } else {
+      adaptive_waveform_ceiling = adaptive_waveform_ceiling * 0.9995f + max_waveform_val_raw * 0.0005f;
+    }
+
+    // Sanity bounds
+    if (adaptive_waveform_floor < 5.0f) adaptive_waveform_floor = 5.0f;
+    if (adaptive_waveform_floor > 10000.0f) adaptive_waveform_floor = 10000.0f;
+    if (adaptive_waveform_ceiling < adaptive_waveform_floor * 1.5f) {
+      adaptive_waveform_ceiling = adaptive_waveform_floor * 1.5f;
+    }
+
+    // Update CONFIG value for compatibility (but we use adaptive internally)
+    CONFIG.SWEET_SPOT_MIN_LEVEL = adaptive_waveform_floor;
+
     // Pre-calculate thresholds used multiple times
-    float threshold_loud_break = CONFIG.SWEET_SPOT_MIN_LEVEL * 1.20;
+    float threshold_loud_break = adaptive_waveform_floor * 1.20;
     float dynamic_agc_floor_raw = float(min_silent_level_tracker);
     if (dynamic_agc_floor_raw < AGC_FLOOR_MIN_CLAMP_RAW) dynamic_agc_floor_raw = AGC_FLOOR_MIN_CLAMP_RAW;
     if (dynamic_agc_floor_raw > AGC_FLOOR_MAX_CLAMP_RAW) dynamic_agc_floor_raw = AGC_FLOOR_MAX_CLAMP_RAW;
@@ -148,7 +183,9 @@ void acquire_sample_chunk(uint32_t t_now) {
     if (dynamic_agc_floor_scaled > AGC_FLOOR_MAX_CLAMP_SCALED) dynamic_agc_floor_scaled = AGC_FLOOR_MAX_CLAMP_SCALED;
     float threshold_silence = dynamic_agc_floor_scaled;
 
-    max_waveform_val = (max_waveform_val_raw - (CONFIG.SWEET_SPOT_MIN_LEVEL));
+    // Calculate waveform value relative to adaptive floor (ALWAYS positive now!)
+    max_waveform_val = max_waveform_val_raw - adaptive_waveform_floor;
+    if (max_waveform_val < 0.0f) max_waveform_val = 0.0f;  // Safety clamp
 
     if (max_waveform_val > max_waveform_val_follower) {
       float delta = max_waveform_val - max_waveform_val_follower;
@@ -157,11 +194,16 @@ void acquire_sample_chunk(uint32_t t_now) {
       float delta = max_waveform_val_follower - max_waveform_val;
       max_waveform_val_follower -= delta * 0.02;  // Increased from 0.005 for faster decay
 
-      if (max_waveform_val_follower < CONFIG.SWEET_SPOT_MIN_LEVEL) {
-        max_waveform_val_follower = CONFIG.SWEET_SPOT_MIN_LEVEL;
+      // Use adaptive floor instead of CONFIG value
+      if (max_waveform_val_follower < 1.0f) {
+        max_waveform_val_follower = 1.0f;  // Minimum to prevent divide by zero
       }
     }
-    float waveform_peak_scaled_raw = max_waveform_val / max_waveform_val_follower;
+
+    // Normalize peak to 0-1 range using adaptive ceiling
+    float waveform_range = adaptive_waveform_ceiling - adaptive_waveform_floor;
+    if (waveform_range < 100.0f) waveform_range = 100.0f;
+    float waveform_peak_scaled_raw = max_waveform_val / waveform_range;
 
     if (waveform_peak_scaled_raw > waveform_peak_scaled) {
       float delta = waveform_peak_scaled_raw - waveform_peak_scaled;
@@ -312,49 +354,101 @@ void acquire_sample_chunk(uint32_t t_now) {
 
 void calculate_vu() {
   /*
-    Calculates perceived audio loudness or Volume Unit (VU). Uses root mean square (RMS) method 
-    for accurate representation of perceived loudness and incorporates a noise floor calibration.
-    If calibration is active, updates noise floor level. If not, subtracts the noise floor from
-    the calculated volume and normalizes the volume level.
+    REDESIGNED VU CALCULATION - Adaptive Noise Floor
 
-    Parameters:
-    - audio_samples[]: Audio samples to process.
-    - sample_count: Number of samples in audio_samples array.
+    Previous approach was fundamentally flawed:
+    - One-time calibration captured wrong noise floor
+    - VU_LEVEL_FLOOR often exceeded actual signal, causing VU=0
+    - No recovery mechanism when calibration was wrong
 
-    Global variables:
-    - audio_vu_level: Current VU level.
-    - audio_vu_level_last: Last calculated VU level.
-    - CONFIG.VU_LEVEL_FLOOR: Quietest level considered as audio signal.
-    - audio_vu_level_average: Average of the current and the last VU level.
-    - noise_cal_active: Indicator of active noise floor calibration.
-    */
+    New approach:
+    - Calculate raw RMS first (always useful for visualization)
+    - Use adaptive floor that tracks actual minimum levels
+    - Asymmetric attack/release for responsive yet stable output
+    - Bounded normalization to prevent divide-by-zero or extreme values
+  */
 
   // Store last volume level
   audio_vu_level_last = audio_vu_level;
 
+  // Calculate RMS from raw waveform samples (not fixed-point, for better dynamic range)
   float sum = 0.0;
-
   for (uint16_t i = 0; i < CONFIG.SAMPLES_PER_CHUNK; i++) {
-    sum += float(waveform_fixed_point[i] * waveform_fixed_point[i]);
+    float sample = (float)waveform[i];  // Use raw waveform, not fixed-point
+    sum += sample * sample;
   }
+  float rms_raw = sqrt(sum / CONFIG.SAMPLES_PER_CHUNK);
 
-  SQ15x16 rms = sqrt(float(sum / CONFIG.SAMPLES_PER_CHUNK));
-  audio_vu_level = rms;
+  // Adaptive noise floor tracking (continuous, not one-time calibration)
+  static float adaptive_vu_floor = 0.0f;
+  static float adaptive_vu_ceiling = 1000.0f;  // Will grow with signal
 
+  // During noise cal, learn the floor
   if (!noise_complete) {
-    if (float(audio_vu_level * 1.5) > CONFIG.VU_LEVEL_FLOOR) {
-      CONFIG.VU_LEVEL_FLOOR = float(audio_vu_level * 1.5);
+    // Track maximum seen during calibration as initial floor estimate
+    if (rms_raw * 1.2f > adaptive_vu_floor) {
+      adaptive_vu_floor = rms_raw * 1.2f;
     }
+    // Also update the legacy CONFIG value for compatibility
+    CONFIG.VU_LEVEL_FLOOR = adaptive_vu_floor / 32768.0f;  // Normalize to 0-1 range
   } else {
-    audio_vu_level -= CONFIG.VU_LEVEL_FLOOR;
+    // CONTINUOUS ADAPTIVE TRACKING (the key improvement!)
+    // Floor slowly rises when we see consistent low values (silence detection)
+    // Floor quickly drops when we see values below it (calibration was too high)
 
-    if (audio_vu_level < 0.0) {
-      audio_vu_level = 0.0;
+    if (rms_raw < adaptive_vu_floor * 0.8f) {
+      // Signal is well below floor - floor was calibrated too high!
+      // Quickly adapt downward
+      adaptive_vu_floor = adaptive_vu_floor * 0.95f + rms_raw * 1.1f * 0.05f;
+    } else if (rms_raw < adaptive_vu_floor * 1.1f) {
+      // Signal is near floor - slowly raise floor (we're in silence)
+      adaptive_vu_floor = adaptive_vu_floor * 0.999f + rms_raw * 0.001f;
+    }
+    // If signal is above floor, don't adjust floor (we're playing audio)
+
+    // Track ceiling (maximum) for normalization
+    if (rms_raw > adaptive_vu_ceiling) {
+      adaptive_vu_ceiling = rms_raw;
+    } else {
+      // Slowly decay ceiling to adapt to quieter content
+      adaptive_vu_ceiling = adaptive_vu_ceiling * 0.9999f + rms_raw * 0.0001f;
     }
 
-    CONFIG.VU_LEVEL_FLOOR = min(0.99f, CONFIG.VU_LEVEL_FLOOR);
-    audio_vu_level /= (1.0 - CONFIG.VU_LEVEL_FLOOR);
+    // Sanity bounds on floor
+    if (adaptive_vu_floor < 1.0f) adaptive_vu_floor = 1.0f;  // Minimum reasonable floor
+    if (adaptive_vu_floor > 5000.0f) adaptive_vu_floor = 5000.0f;  // Maximum reasonable floor
+
+    // Sanity bounds on ceiling
+    if (adaptive_vu_ceiling < adaptive_vu_floor * 2.0f) {
+      adaptive_vu_ceiling = adaptive_vu_floor * 2.0f;  // Minimum headroom
+    }
+    if (adaptive_vu_ceiling > 32767.0f) adaptive_vu_ceiling = 32767.0f;
   }
 
-  audio_vu_level_average = (audio_vu_level + audio_vu_level_last) / (2.0);
+  // Calculate normalized VU level
+  float vu_range = adaptive_vu_ceiling - adaptive_vu_floor;
+  if (vu_range < 100.0f) vu_range = 100.0f;  // Prevent divide by tiny number
+
+  float vu_normalized = (rms_raw - adaptive_vu_floor) / vu_range;
+
+  // Clamp to valid range
+  if (vu_normalized < 0.0f) vu_normalized = 0.0f;
+  if (vu_normalized > 1.0f) vu_normalized = 1.0f;
+
+  audio_vu_level = SQ15x16(vu_normalized);
+  audio_vu_level_average = (audio_vu_level + audio_vu_level_last) / SQ15x16(2.0);
+
+  // Debug output for adaptive VU (every 5 seconds when debug mode on)
+  static uint32_t last_vu_debug = 0;
+  if (debug_mode && (millis() - last_vu_debug > 5000)) {
+    USBSerial.print("VU_ADAPTIVE: rms=");
+    USBSerial.print(rms_raw);
+    USBSerial.print(" floor=");
+    USBSerial.print(adaptive_vu_floor);
+    USBSerial.print(" ceil=");
+    USBSerial.print(adaptive_vu_ceiling);
+    USBSerial.print(" vu=");
+    USBSerial.println(float(audio_vu_level));
+    last_vu_debug = millis();
+  }
 }

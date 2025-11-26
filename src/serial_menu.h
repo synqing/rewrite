@@ -321,6 +321,7 @@ void parse_command(char* command_buf) {
     USBSerial.println("                                get_num_modes | Return the number of modes available");
     USBSerial.println("                              start_noise_cal | Remotely begin a noise calibration");
     USBSerial.println("                              clear_noise_cal | Remotely clear the stored noise calibration");
+    USBSerial.println("                                   audio_diag | Show audio calibration and level diagnostics");
     USBSerial.println("                             start_benchmark | Start a timed benchmark (calculates avg FPS)");
     USBSerial.println("                               set_mode=[int] | Set the mode number");
     USBSerial.println("          mirror_enabled=[true/false/default] | Remotely toggle lightshow mirroring");
@@ -456,13 +457,82 @@ void parse_command(char* command_buf) {
   else if (strcmp(command_buf, "show_noise_levels") == 0) {
     USBSerial.println("Current noise calibration levels:");
     for (uint8_t i = 0; i < NUM_FREQS; i += 8) {
-      USBSerial.printf("Freq[%d-%d]: %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f\n", 
+      USBSerial.printf("Freq[%d-%d]: %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f\n",
                        i, i+7,
                        float(noise_samples[i]), float(noise_samples[i+1]),
                        float(noise_samples[i+2]), float(noise_samples[i+3]),
                        float(noise_samples[i+4]), float(noise_samples[i+5]),
                        float(noise_samples[i+6]), float(noise_samples[i+7]));
     }
+  }
+
+  // AUDIO DIAGNOSTICS - Show all audio calibration and level info
+  else if (strcmp(command_buf, "audio_diag") == 0) {
+    USBSerial.println("=== AUDIO DIAGNOSTICS ===");
+    USBSerial.println();
+
+    // Raw signal info
+    USBSerial.println("[RAW SIGNAL]");
+    USBSerial.print("  max_waveform_val_raw: ");
+    USBSerial.println(max_waveform_val_raw);
+    USBSerial.print("  max_waveform_val: ");
+    USBSerial.println(max_waveform_val);
+    USBSerial.print("  waveform_peak_scaled: ");
+    USBSerial.println(waveform_peak_scaled);
+    USBSerial.println();
+
+    // VU info
+    USBSerial.println("[VU METER]");
+    USBSerial.print("  audio_vu_level: ");
+    USBSerial.println(float(audio_vu_level));
+    USBSerial.print("  audio_vu_level_average: ");
+    USBSerial.println(float(audio_vu_level_average));
+    USBSerial.println();
+
+    // Calibration values
+    USBSerial.println("[CALIBRATION (from CONFIG)]");
+    USBSerial.print("  SWEET_SPOT_MIN_LEVEL: ");
+    USBSerial.println(CONFIG.SWEET_SPOT_MIN_LEVEL);
+    USBSerial.print("  SWEET_SPOT_MAX_LEVEL: ");
+    USBSerial.println(CONFIG.SWEET_SPOT_MAX_LEVEL);
+    USBSerial.print("  VU_LEVEL_FLOOR: ");
+    USBSerial.println(CONFIG.VU_LEVEL_FLOOR);
+    USBSerial.print("  DC_OFFSET: ");
+    USBSerial.println(CONFIG.DC_OFFSET);
+    USBSerial.print("  SENSITIVITY: ");
+    USBSerial.println(CONFIG.SENSITIVITY);
+    USBSerial.println();
+
+    // AGC tracker
+    USBSerial.println("[AGC TRACKER]");
+    USBSerial.print("  min_silent_level_tracker: ");
+    USBSerial.println(float(min_silent_level_tracker));
+    USBSerial.println();
+
+    // State info
+    USBSerial.println("[STATE]");
+    USBSerial.print("  noise_complete: ");
+    USBSerial.println(noise_complete ? "YES" : "NO");
+    USBSerial.print("  silence: ");
+    USBSerial.println(silence ? "YES" : "NO");
+    USBSerial.print("  sweet_spot_state: ");
+    USBSerial.println(sweet_spot_state);
+    USBSerial.println();
+
+    // First few waveform samples
+    USBSerial.println("[WAVEFORM SAMPLES (first 10)]");
+    USBSerial.print("  ");
+    for (int i = 0; i < 10; i++) {
+      USBSerial.print(waveform[i]);
+      USBSerial.print(" ");
+    }
+    USBSerial.println();
+
+    USBSerial.println("=========================");
+    USBSerial.println();
+    USBSerial.println("TIP: If waveform_peak_scaled is negative or audio_vu_level is 0,");
+    USBSerial.println("     the adaptive system will self-correct over ~10-30 seconds.");
+    USBSerial.println("     Play audio and watch values normalize.");
   }
 
   // Returns the number of modes available ------------------
