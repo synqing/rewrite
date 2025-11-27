@@ -70,6 +70,7 @@ void stop_streams() {
   stream_magnitudes = false;
   stream_spectrogram = false;
   stream_chromagram = false;
+  stream_audio_log = false;
 }
 
 void init_serial(uint32_t baud_rate) {
@@ -322,6 +323,7 @@ void parse_command(char* command_buf) {
     USBSerial.println("                              start_noise_cal | Remotely begin a noise calibration");
     USBSerial.println("                              clear_noise_cal | Remotely clear the stored noise calibration");
     USBSerial.println("                                   audio_diag | Show audio calibration and level diagnostics");
+    USBSerial.println("                                    audio_log | Start CSV logging for quantitative analysis (use 'stop' to end)");
     USBSerial.println("                             start_benchmark | Start a timed benchmark (calculates avg FPS)");
     USBSerial.println("                               set_mode=[int] | Set the mode number");
     USBSerial.println("          mirror_enabled=[true/false/default] | Remotely toggle lightshow mirroring");
@@ -533,6 +535,15 @@ void parse_command(char* command_buf) {
     USBSerial.println("TIP: If waveform_peak_scaled is negative or audio_vu_level is 0,");
     USBSerial.println("     the adaptive system will self-correct over ~10-30 seconds.");
     USBSerial.println("     Play audio and watch values normalize.");
+  }
+
+  // AUDIO LOG - CSV format for quantitative analysis ------
+  else if (strcmp(command_buf, "audio_log") == 0) {
+    stream_audio_log = true;
+    USBSerial.println("# AUDIO_LOG CSV - Capture this output and save as .csv");
+    USBSerial.println("# Use 'stop' command to end logging");
+    USBSerial.println("# Columns: timestamp_ms,raw_peak,waveform_val,peak_scaled,rms,vu_level,vu_floor,vu_ceiling,wf_floor,wf_ceiling,silence");
+    USBSerial.println("timestamp_ms,raw_peak,waveform_val,peak_scaled,rms,vu_level,vu_floor,vu_ceiling,wf_floor,wf_ceiling,silence");
   }
 
   // Returns the number of modes available ------------------

@@ -142,9 +142,7 @@ void acquire_sample_chunk(uint32_t t_now) {
     // Previous approach: max_waveform_val = raw - SWEET_SPOT_MIN_LEVEL
     // Problem: If SWEET_SPOT_MIN_LEVEL > raw, result is NEGATIVE
     // Solution: Continuously adapt the floor to actual signal levels
-
-    static float adaptive_waveform_floor = 10.0f;  // Start low, will adapt
-    static float adaptive_waveform_ceiling = 1000.0f;
+    // NOTE: adaptive_waveform_floor/ceiling are global (globals.h) for logging
 
     // Adapt floor: quickly drop if signal is below, slowly rise in silence
     if (max_waveform_val_raw < adaptive_waveform_floor * 0.9f) {
@@ -157,10 +155,13 @@ void acquire_sample_chunk(uint32_t t_now) {
     // Above floor = audio playing, don't adjust
 
     // Adapt ceiling for normalization
+    // Ceiling needs faster decay than floor to handle loud spikes gracefully
     if (max_waveform_val_raw > adaptive_waveform_ceiling) {
       adaptive_waveform_ceiling = max_waveform_val_raw;
     } else {
-      adaptive_waveform_ceiling = adaptive_waveform_ceiling * 0.9995f + max_waveform_val_raw * 0.0005f;
+      // Faster decay: 0.995 = ~26% decay/sec at 60fps (vs 0.9995 = 3%/sec)
+      // This prevents a single spike from ruining output for 60+ seconds
+      adaptive_waveform_ceiling = adaptive_waveform_ceiling * 0.995f + max_waveform_val_raw * 0.005f;
     }
 
     // Sanity bounds
@@ -380,8 +381,8 @@ void calculate_vu() {
   float rms_raw = sqrt(sum / CONFIG.SAMPLES_PER_CHUNK);
 
   // Adaptive noise floor tracking (continuous, not one-time calibration)
-  static float adaptive_vu_floor = 0.0f;
-  static float adaptive_vu_ceiling = 1000.0f;  // Will grow with signal
+  // NOTE: adaptive_vu_floor/ceiling are global (globals.h) for logging
+  last_rms_raw = rms_raw;  // Store for logging
 
   // During noise cal, learn the floor
   if (!noise_complete) {
@@ -410,8 +411,9 @@ void calculate_vu() {
     if (rms_raw > adaptive_vu_ceiling) {
       adaptive_vu_ceiling = rms_raw;
     } else {
-      // Slowly decay ceiling to adapt to quieter content
-      adaptive_vu_ceiling = adaptive_vu_ceiling * 0.9999f + rms_raw * 0.0001f;
+      // Faster decay: 0.998 = ~11% decay/sec at 60fps
+      // Prevents loud spikes from suppressing output for extended periods
+      adaptive_vu_ceiling = adaptive_vu_ceiling * 0.998f + rms_raw * 0.002f;
     }
 
     // Sanity bounds on floor
@@ -450,5 +452,31 @@ void calculate_vu() {
     USBSerial.print(" vu=");
     USBSerial.println(float(audio_vu_level));
     last_vu_debug = millis();
+  }
+
+  // CSV logging for quantitative analysis (use 'audio_log' command to start)
+  if (stream_audio_log) {
+    // Format: timestamp_ms,raw_peak,waveform_val,peak_scaled,rms,vu_level,vu_floor,vu_ceiling,wf_floor,wf_ceiling,silence
+    USBSerial.print(millis());
+    USBSerial.print(",");
+    USBSerial.print(max_waveform_val_raw, 1);
+    USBSerial.print(",");
+    USBSerial.print(max_waveform_val, 1);
+    USBSerial.print(",");
+    USBSerial.print(waveform_peak_scaled, 4);
+    USBSerial.print(",");
+    USBSerial.print(rms_raw, 1);
+    USBSerial.print(",");
+    USBSerial.print(float(audio_vu_level), 4);
+    USBSerial.print(",");
+    USBSerial.print(adaptive_vu_floor, 1);
+    USBSerial.print(",");
+    USBSerial.print(adaptive_vu_ceiling, 1);
+    USBSerial.print(",");
+    USBSerial.print(adaptive_waveform_floor, 1);
+    USBSerial.print(",");
+    USBSerial.print(adaptive_waveform_ceiling, 1);
+    USBSerial.print(",");
+    USBSerial.println(silence ? 1 : 0);
   }
 }

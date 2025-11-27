@@ -330,6 +330,7 @@ bool stream_max_mags_followers = false;
 bool stream_magnitudes = false;
 bool stream_spectrogram = false;
 bool stream_chromagram = false;
+bool stream_audio_log = false;  // CSV logging for quantitative analysis
 
 bool debug_mode = true;
 uint64_t chip_id = 0;
@@ -355,6 +356,13 @@ float magnitudes_final[NUM_FREQS] = { 0.000 };
 // --> For Dynamic AGC Floor <--
 SQ15x16 min_silent_level_tracker = 65535.0; // Initialize high, tracks min max_waveform_val_raw during silence
 #define AGC_FLOOR_INITIAL_RESET (65535.0)
+
+// --> Adaptive Audio Tracking (for logging/analysis) <--
+float adaptive_waveform_floor = 10.0f;
+float adaptive_waveform_ceiling = 1000.0f;
+float adaptive_vu_floor = 0.0f;
+float adaptive_vu_ceiling = 1000.0f;
+float last_rms_raw = 0.0f;  // For logging
 #define AGC_FLOOR_SCALING_FACTOR (0.01) // Relates raw amplitude to Goertzel magnitude
 #define AGC_FLOOR_MIN_CLAMP_RAW (10.0) // Min reasonable raw tracker value before scaling
 #define AGC_FLOOR_MAX_CLAMP_RAW (30000.0) // Max reasonable raw tracker value before scaling
