@@ -1,127 +1,49 @@
-# SensoryBridge Firmware
+# K1 Lightwave Firmware Rewrite
 
-Firmware for the SensoryBridge ESP32-S3 based audio-reactive LED controller.
+ESP32-S3 firmware prototype for K1 Lightwave audio-reactive LED control.
 
-## Features
+## What It Does
 
-- USB CDC serial communication for debugging and control
-- Audio-reactive LED effects
-- Dual-core processing for smooth performance
-- Flexible configuration system
-- OTA (Over-The-Air) updates support
+- Captures audio from an I2S microphone.
+- Drives WS2812 LED strips with FastLED.
+- Provides serial control and diagnostics.
+- Supports ESP-NOW peer-to-peer synchronisation experiments.
+- Builds with PlatformIO for ESP32-S3 targets.
 
-## Prerequisites
+## Build
 
-- PlatformIO Core or PlatformIO IDE
-- Python 3.7 or higher
-- ESP32-S3 development board
-- USB cable for programming and debugging
-
-## Installation
-
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/yourusername/sensorybridge-firmware.git
-   cd sensorybridge-firmware
-   ```
-
-2. Install PlatformIO:
-   ```bash
-   pip install -U platformio
-   ```
-
-3. Install required Python packages:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-## Building and Flashing
-
-### Debug Build
-```bash
-pio run -e esp32-s3-devkitc-1-debug -t upload
-```
-
-### Release Build
-```bash
-pio run -e esp32-s3-devkitc-1-release -t upload
-```
-
-### Monitor Serial Output
-```bash
-pio device monitor -p /dev/ttyACM0 -b 115200
-```
-
-## Project Structure
-
-```
-sensorybridge-firmware/
-├── include/               # Header files
-│   ├── config.h           # Configuration settings
-│   ├── usb_cdc_config.h   # USB CDC configuration
-│   └── ...
-├── lib/                  # External libraries
-├── src/                   # Source files
-│   ├── main.cpp           # Main application
-│   ├── usb_cdc_config.cpp # USB CDC implementation
-│   └── ...
-├── test/                 # Unit tests
-├── platformio.ini         # PlatformIO project configuration
-├── platformio_override.ini # PlatformIO overrides
-├── build_flags.ini        # Build flags
-├── sdkconfig.defaults     # Default SDK configuration
-├── partitions.csv         # Partition table
-└── README.md              # This file
-```
-
-## Configuration
-
-### USB CDC Settings
-
-USB CDC (Communications Device Class) is configured in `platformio_override.ini` and `build_flags.ini`.
-
-Key settings:
-- USB CDC buffer sizes: 512 bytes (RX/TX)
-- USB CDC ring buffer size: 1024 bytes
-- Task stack sizes: 4096 bytes
-- Task priorities: 5 (above normal)
-
-### Memory Configuration
-
-Memory settings are configured in `partitions.csv` and `sdkconfig.defaults`.
-
-## Debugging
-
-### Enabling Debug Output
-
-Set the following build flags in `platformio.ini` or `build_flags.ini`:
-
-```ini
-build_flags =
-    -D CORE_DEBUG_LEVEL=5
-    -D LOG_LOCAL_LEVEL=5
-```
-
-### Using the Serial Monitor
+Install PlatformIO, then build one of the tracked environments:
 
 ```bash
-pio device monitor -p /dev/ttyACM0 -b 115200
+pio run -e esp32-s3-16mb
+pio run -e esp32-s3-sph0645
 ```
 
-## Contributing
+Upload after confirming the intended device port:
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+```bash
+pio device list
+pio run -e esp32-s3-sph0645 --target upload --upload-port <PORT>
+```
 
-## License
+Monitor serial output:
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+```bash
+pio device monitor --baud 230400 --port <PORT>
+```
 
-## Acknowledgments
+## Layout
 
-- ESP-IDF and Arduino for the ESP32-S3 support
-- PlatformIO for the build system
-- All contributors and open-source projects used
+- `src/` - firmware source.
+- `simulation/` - audio-analysis helper scripts and generated plots retained with the prototype.
+- `docs/` - technical notes retained for the public prototype.
+- `platformio.ini` - PlatformIO environments.
+- `partitions_16MB_ota.csv` - tracked 16 MB OTA partition table required by both build environments.
+
+## Documentation
+
+Start with [docs/README.md](docs/README.md) for the retained technical notes.
+
+## Licence
+
+No licence file is currently published for this repository. Do not assume reuse rights until a licence is added.
