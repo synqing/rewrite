@@ -30,6 +30,7 @@ data/
 *.hex
 *.bin
 *.csv
+!partitions_16MB_ota.csv
 *.bak
 *.log
 
@@ -87,6 +88,7 @@ partitions.csv
 *.bin
 *.part
 *.csv
+!partitions_16MB_ota.csv
 *.md5sum
 *.log
 *.bak
