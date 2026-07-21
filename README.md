@@ -1,3 +1,9 @@
+> ⚠️ **DEPRECATED / NOT CANONICAL.** The single source of truth for K1 firmware is
+> **[SpectraSynq_K1_Firmware](https://github.com/synqing/SpectraSynq_K1_Firmware)**.
+> This repository is retained as greenfield simulation-first spike and receives no new features.
+
+---
+
 # K1 Lightwave Firmware Rewrite
 
 ESP32-S3 firmware prototype for K1 Lightwave audio-reactive LED control.
